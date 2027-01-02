@@ -1,6 +1,6 @@
 #!/bin/bash
 # Agent installe sur chaque serveur Unbound, lance en root via sudo par la
-# cle SSH de l'interface. Il n'accepte que treize commandes :
+# cle SSH de l'interface. Il n'accepte que quatorze commandes :
 #   lire                 -> tar des fichiers geres
 #   etat                 -> version, statistiques, reseaux et redirections en vigueur
 #   stats                -> statistiques seules
@@ -11,6 +11,7 @@
 #   ecoute               -> adresses d'ecoute d'Unbound
 #   racine               <- nouvelle liste des serveurs racine (root.hints)
 #   redemarrer           -> redemarre Unbound, si sa configuration est valide
+#   vider                -> vide le cache d'Unbound, sans l'arreter
 #   reveiller <mac> <reseau> [route] -> envoie le signal de reveil a un appareil
 #   paquets              -> versions installees et proposees par apt ou apk ; n'installe rien
 #   nettoyer             -> retire le compte de l'ancien nom, une fois le nouveau en service
@@ -199,6 +200,16 @@ redemarrer() {
   echo redemarre
 }
 
+# flush_zone laisserait servir les anciennes reponses avec serve-expired : on recharge donc, ce qui repart d'un cache neuf.
+# Un rechargement arrete Unbound si sa configuration est invalide : on la verifie avant.
+vider() {
+  local sortie
+  verrouiller
+  sortie=$(unbound-checkconf 2>&1) || erreur "Le cache n'a pas ete vide, car la configuration d'Unbound est invalide : $(tail -2 <<<"$sortie" | tr '\n' ' ')" 3
+  { recharger complet && vivant; } || erreur "Unbound ne s'est pas recharge. Consultez son journal sur ce serveur" 5
+  echo vide
+}
+
 modele() {
   cd "$BASE" || erreur "Dossier $BASE absent"
   find -L . -type f \( -name '*.conf' -o -name '*.hints' \) -printf '%P\0' | grep -zE '^[A-Za-z0-9_./-]+$' |
@@ -371,6 +382,7 @@ case "${cmd:-}" in
   paquets) paquets unbound ;;
   nettoyer) nettoyer ;;
   redemarrer) [ -z "${arg:-}" ] || erreur "Commande refusee"; redemarrer ;;
+  vider) [ -z "${arg:-}" ] || erreur "Commande refusee"; vider ;;
   ecoute) unbound-checkconf -o interface 2>/dev/null ;;
   journal) journal "${arg:-}" "${arg2:-}" ;;
   reveiller) reveiller "${arg:-}" "${arg2:-}" "${reste:-}" ;;

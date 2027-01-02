@@ -25,6 +25,7 @@ A web interface to manage your **Unbound** DNS and **Kea** DHCP servers: local n
 - [Backup and restore](#backup-and-restore)
 - [Settings](#settings)
 - [Requested sites and privacy](#requested-sites-and-privacy)
+- [Clearing the cache](#clearing-the-cache)
 - [Root servers](#root-servers)
 - [Prometheus, Grafana and Zabbix](#prometheus-grafana-and-zabbix)
 - [Users and passwords](#users-and-passwords)
@@ -51,6 +52,7 @@ A web interface to manage your **Unbound** DNS and **Kea** DHCP servers: local n
 - **Search**: a single field, at the top, finds a name, an address, a device or a blocked domain.
 - **Sorting**: in lists, click a column title to sort, then click again to reverse the order.
 - **Synchronisation**: if the servers differ, the interface shows the difference and asks which version to keep.
+- **Cache**: clear Unbound's cache on one server, or on all of them, without stopping it.
 - **Restart**: restart Unbound on one server, or on all of them one after the other, once the configuration has been checked. Reload or restart the DHCP server.
 - **History**: see who changed what, compare and restore an earlier version.
 - **HTTPS**: give the interface a name, with a Let's Encrypt certificate renewed automatically, or your own.
@@ -367,6 +369,8 @@ The agent changes again with device wake-up, then with the Kea version and serve
 
 **After 2026.12.21**, the agents and their SSH accounts take the name `keabound-gui`. Run the command again on each server: the interface switches to the new account without interruption, then removes the old one. If SSH restricts allowed accounts (`AllowUsers` or `AllowGroups`), add `keaboundgui`, or `keaboundgui-dhcp` on the DHCP server. The old account is used until the new one is accepted. Older server backups stay in `/var/backups/unbound-gui` and `/var/backups/unbound-gui-dhcp`.
 
+**After 2026.12.23**, also run the command again on each Unbound server: the “Clear the cache” button needs the new agent.
+
 Since 2026.12.13, you no longer have to remember this: `install.sh` and the interface name the servers whose agent is out of date, with the command to run. The DHCP server is checked too.
 
 ### Unbound and Kea
@@ -460,6 +464,14 @@ That log exists on each server independently of the interface: turning the featu
 
 ![Activity by hour](docs/screenshots/en/activite.png)
 
+## Clearing the cache
+
+Unbound keeps answers in memory to reply faster. If a site has changed address and the old one is still given, click “Clear the cache” in Settings > Servers. The button acts on all servers; for a single one, use its “More” menu.
+
+- Unbound reloads its configuration without stopping, after checking it. If it contains an error, nothing changes.
+- The first answers are a little slower, while the cache fills up again.
+- Devices and browsers also have their own cache, which is not cleared.
+
 ## Root servers
 
 The Settings > Servers page shows the date of each server's root server list (`root.hints`) and can update it, on demand or every month. It comes from [InterNIC](https://www.internic.net/domain/named.root), is checked, then loaded by Unbound; if rejected, the previous one is put back. If `root-hints` is not set, Unbound uses its built-in list and there is nothing to do.
@@ -526,7 +538,7 @@ Only hashes (scrypt) are kept, in the `donnees` volume: no password is in `.env`
 
 | Item | Purpose |
 |---|---|
-| `/usr/local/sbin/keabound-gui-agent` | reads the statistics and Unbound's log, reads and applies the five files below, updates `root.hints` and restarts Unbound on request |
+| `/usr/local/sbin/keabound-gui-agent` | reads the statistics and Unbound's log, reads and applies the five files below, updates `root.hints` and, on request, clears Unbound's cache or restarts it |
 | `keaboundgui` account | no password, restricted to the agent |
 | `/etc/unbound/a-records.conf` | local names and reverse lookups; left as is if it exists |
 | `/etc/unbound/blacklist/gestion-manuel.conf` | manual blocks and exceptions |
@@ -540,7 +552,7 @@ The required `include` lines are added at the end of `unbound.conf`; the origina
 ## Security
 
 - **Do not expose the interface to the Internet**: whoever gets in controls your DNS. Without HTTPS, the password travels in clear text on your network: install a [certificate](#name-and-https-certificate), or put the interface behind your HTTPS proxy and set `HTTPS=oui`.
-- The SSH key only allows reading Unbound's configuration (without keys), status, statistics and log, updating `root.hints`, restarting Unbound, and applying a checked change. The agent repeats the check itself: it only accepts the expected directives.
+- The SSH key only allows reading Unbound's configuration (without keys), status, statistics and log, updating `root.hints`, clearing Unbound's cache, restarting it, and applying a checked change. The agent repeats the check itself: it only accepts the expected directives.
 - On the DHCP server, the same key only allows reading the configuration without its passwords, the leases and, with Kea, editing reservations, networks and their ranges, and setting up the backup server. It also allows reloading or restarting DHCP. The backup only accepts networks and reservations from the main server: no library to load, no file to write.
 - After 8 rejected passwords from one address, you have to wait 5 minutes. A browser that has already logged in to that account keeps its own attempts, so nobody can lock you out by failing on purpose. A session lasts 7 days at most, and 12 hours without activity; “Log out” really closes it, even if its cookie was copied.
 - Python packages are pinned with their hashes (`requirements.txt`), and each version is checked against known vulnerabilities. `./install.sh` also pulls the latest Python image: run it again from time to time, even without a new version.

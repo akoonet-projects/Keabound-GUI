@@ -221,7 +221,7 @@ ACCES = {
     'blocage': (ECRIRE, ('blacklist',)), 'source': (ECRIRE, ('blacklist',)), 'sources_actualiser': (ECRIRE, ('blacklist',)), 'catalogue': (LIRE, ('blacklist',)), 'pause': (ECRIRE, ('blacklist',)),
     'synchroniser': (ECRIRE, CONTENU), 'tester': (LIRE, ('tester',)),
     'historique': (LIRE, ('historique',)), 'historique_diff': (LIRE, ('historique', *CONTENU)), 'historique_restaurer': (ECRIRE, ('historique', *CONTENU)),
-    'racine': (LIRE, ('serveurs',)), 'racine_agir': (ECRIRE, ('serveurs',)), 'redemarrer': (ECRIRE, ('serveurs',)), 'dhcp_service': (ECRIRE, ('serveurs',)),
+    'racine': (LIRE, ('serveurs',)), 'racine_agir': (ECRIRE, ('serveurs',)), 'redemarrer': (ECRIRE, ('serveurs',)), 'vider_cache': (ECRIRE, ('serveurs',)), 'dhcp_service': (ECRIRE, ('serveurs',)),
     'serveur': (ADMIN, ()), 'serveur_supprimer': (ADMIN, ()), 'modele': (ADMIN, ()), 'journal': (ADMIN, ()), 'dhcp_regler': (ADMIN, ()),
     'stats': (LIRE, ('stats',)), 'activite': (LIRE, ('stats',)),
     'sites': (LIRE, ('sites',)), 'sites_appareils': (LIRE, ('sites',)), 'sites_domaine': (LIRE, ('sites',)), 'sites_listes': (LIRE, ('sites',)),
@@ -2295,6 +2295,23 @@ def redemarrer():
                 res.append({'serveur': n, 'ok': True, 'message': 'Unbound redémarré'})
             except (Injoignable, Rejet) as e:
                 echec = True
+                res.append({'serveur': n, 'ok': False, 'message': 'agent à mettre à jour avec la commande ci-dessous' if 'Commande refusee' in str(e) else str(e)})
+    return jsonify(resultats=res)
+
+
+@app.post('/api/cache/vider')
+def vider_cache():
+    """Un serveur, ou tous. Aucun ne s'arrete : l'echec de l'un n'empeche pas de vider les autres."""
+    nom = corps().get('nom')
+    if nom is not None and nom not in SERVEURS:
+        raise Refus(f'{nom} n\'est plus dans la liste')
+    res = []
+    with VERROU:
+        for n in list(SERVEURS) if nom is None else [nom]:
+            try:
+                ssh(n, 'vider')
+                res.append({'serveur': n, 'ok': True, 'message': 'cache vidé'})
+            except (Injoignable, Rejet) as e:
                 res.append({'serveur': n, 'ok': False, 'message': 'agent à mettre à jour avec la commande ci-dessous' if 'Commande refusee' in str(e) else str(e)})
     return jsonify(resultats=res)
 

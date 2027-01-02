@@ -408,6 +408,19 @@ assert not r[0]['ok'] and 'invalide' in r[0]['message'] and pid() == avant, r
 Path('/etc/unbound/unbound.conf').write_text(conf)
 print('Redemarrage : OK')
 
+# Cache : une reponse deja obtenue est oubliee, sans changer de processus ; rien ne bouge si la configuration est invalide
+en_cache = lambda: 'cache.exemple.test' in subprocess.run(['unbound-control', 'dump_cache'], capture_output=True, text=True).stdout  # noqa: E731
+DUMP = 'START_RRSET_CACHE\n;rrset 3600 1 0 8 3\ncache.exemple.test.\t3600\tIN\tA\t192.0.2.1\nEND_RRSET_CACHE\nSTART_MSG_CACHE\nEND_MSG_CACHE\nEOF\n'
+subprocess.run(['unbound-control', 'load_cache'], input=DUMP, text=True, check=True, stdout=subprocess.DEVNULL)
+assert en_cache()
+Path('/etc/unbound/unbound.conf').write_text(conf + 'server:\n  xx: 1\n')
+r = c.post('/api/cache/vider', json={'nom': 'dns1'}, headers={'X-Jeton': JETON}).json['resultats']
+Path('/etc/unbound/unbound.conf').write_text(conf)      # unbound-control lit aussi ce fichier
+assert not r[0]['ok'] and 'invalide' in r[0]['message'] and en_cache() and pid() == avant, r
+post('cache/vider', nom='dns1')
+assert not en_cache() and pid() == avant and reponse('copie.exemple.fr')[1] == ['192.168.1.88']
+print('Vider le cache : OK')
+
 # Meme avec la cle, une directive cachee derriere un guillemet echappe est refusee par l'agent
 f = A.lire('dns1')
 for piege in ('local-data: "x.fr TXT a\\" # " identity: "PIRATE"', "local-data: 'x.fr TXT a\\' # ' identity: PIRATE"):
@@ -420,7 +433,7 @@ for piege in ('local-data: "x.fr TXT a\\" # " identity: "PIRATE"', "local-data: 
 assert A.lire('dns1')['sha'] == f['sha']
 
 # La cle ne permet rien d'autre
-for abus in ('id', 'lire; id', '$(id)', '', 'appliquer x', 'journal tout -', 'journal sites - x', 'etat x y', 'modele x y', 'redemarrer x'):
+for abus in ('id', 'lire; id', '$(id)', '', 'appliquer x', 'journal tout -', 'journal sites - x', 'etat x y', 'modele x y', 'redemarrer x', 'vider x'):
     p = subprocess.run(['ssh', '-i', str(A.CLE), '-o', 'BatchMode=yes', '-o', f'UserKnownHostsFile={A.DATA}/ssh/known_hosts', f'keaboundgui@{HOTE}', *([abus] if abus else [])],
                        capture_output=True, text=True, stdin=subprocess.DEVNULL)
     assert p.returncode and 'uid=' not in p.stdout, abus

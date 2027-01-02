@@ -25,6 +25,7 @@ Une interface web pour gérer vos serveurs DNS **Unbound** et DHCP **Kea** : nom
 - [Sauvegarde et restauration](#sauvegarde-et-restauration)
 - [Réglages](#réglages)
 - [Sites demandés et vie privée](#sites-demandés-et-vie-privée)
+- [Vider le cache](#vider-le-cache)
 - [Serveurs racine](#serveurs-racine)
 - [Prometheus, Grafana et Zabbix](#prometheus-grafana-et-zabbix)
 - [Utilisateurs et mots de passe](#utilisateurs-et-mots-de-passe)
@@ -51,6 +52,7 @@ Une interface web pour gérer vos serveurs DNS **Unbound** et DHCP **Kea** : nom
 - **Recherche** : un seul champ, en haut, trouve un nom, une adresse, un appareil ou un domaine bloqué.
 - **Tri** : dans les listes, cliquez sur le titre d'une colonne pour trier, puis une seconde fois pour inverser l'ordre.
 - **Synchronisation** : si les serveurs diffèrent, l'interface montre l'écart et demande quelle version garder.
+- **Cache** : vider le cache d'Unbound sur un serveur, ou sur tous, sans l'arrêter.
 - **Redémarrage** : redémarrer Unbound sur un serveur, ou sur tous l'un après l'autre, après vérification de la configuration. Recharger ou redémarrer le serveur DHCP.
 - **Historique** : savoir qui a modifié quoi, comparer et restaurer une version précédente.
 - **HTTPS** : donner un nom à l'interface, avec un certificat de Let's Encrypt renouvelé tout seul, ou le vôtre.
@@ -367,6 +369,8 @@ L'agent change de nouveau avec le réveil à distance, puis avec la version de K
 
 **Après la 2026.12.21**, les agents et leurs comptes SSH prennent le nom `keabound-gui`. Relancez la commande sur chaque serveur : l'interface passe au nouveau compte sans coupure, puis retire l'ancien. Si SSH limite les comptes autorisés (`AllowUsers` ou `AllowGroups`), ajoutez-y `keaboundgui`, ou `keaboundgui-dhcp` sur le serveur DHCP. L'ancien compte sert tant que le nouveau n'est pas accepté. Les anciennes sauvegardes des serveurs restent dans `/var/backups/unbound-gui` et `/var/backups/unbound-gui-dhcp`.
 
+**Après la 2026.12.23**, relancez aussi la commande sur chaque serveur Unbound : le bouton « Vider le cache » a besoin du nouvel agent.
+
 Depuis la 2026.12.13, vous n'avez plus à vous en souvenir : `install.sh` et l'interface indiquent les serveurs dont l'agent n'est pas à jour, avec la commande à lancer. Le serveur DHCP est vérifié aussi.
 
 ### Unbound et Kea
@@ -460,6 +464,14 @@ Ce journal existe sur chaque serveur indépendamment de l'interface : la désact
 
 ![Activité par heure](docs/screenshots/activite.png)
 
+## Vider le cache
+
+Unbound garde les réponses en mémoire pour répondre plus vite. Si un site a changé d'adresse et que l'ancienne est encore donnée, cliquez sur « Vider le cache » dans Réglages > Serveurs. Le bouton agit sur tous les serveurs ; pour un seul, utilisez son menu « Plus ».
+
+- Unbound recharge sa configuration sans s'arrêter, après vérification. Si elle contient une erreur, rien ne change.
+- Les premières réponses sont un peu plus lentes, le temps que le cache se remplisse.
+- Les appareils et les navigateurs ont aussi leur propre cache, qui n'est pas vidé.
+
 ## Serveurs racine
 
 La page Réglages > Serveurs montre la date de la liste des serveurs racine (`root.hints`) de chaque serveur et permet de la mettre à jour, à la demande ou chaque mois. Elle vient d'[InterNIC](https://www.internic.net/domain/named.root), est contrôlée, puis chargée par Unbound ; en cas de refus, l'ancienne est remise. Si `root-hints` n'est pas défini, Unbound utilise sa liste intégrée et il n'y a rien à faire.
@@ -526,7 +538,7 @@ Seules des empreintes (scrypt) sont gardées, dans le volume `donnees` : aucun m
 
 | Élément | Rôle |
 |---|---|
-| `/usr/local/sbin/keabound-gui-agent` | lit les statistiques et le journal d'Unbound, lit et applique les cinq fichiers ci-dessous, met à jour `root.hints` et redémarre Unbound sur demande |
+| `/usr/local/sbin/keabound-gui-agent` | lit les statistiques et le journal d'Unbound, lit et applique les cinq fichiers ci-dessous, met à jour `root.hints` et, sur demande, vide le cache d'Unbound ou le redémarre |
 | compte `keaboundgui` | sans mot de passe, limité à l'agent |
 | `/etc/unbound/a-records.conf` | noms locaux et résolution inverse ; gardé tel quel s'il existe |
 | `/etc/unbound/blacklist/gestion-manuel.conf` | blocages manuels et exceptions |
@@ -540,7 +552,7 @@ Les lignes `include` nécessaires sont ajoutées à la fin de `unbound.conf`, do
 ## Sécurité
 
 - **N'exposez pas l'interface sur Internet** : qui y entre contrôle votre DNS. Sans HTTPS, le mot de passe circule en clair sur votre réseau : installez un [certificat](#nom-et-certificat-https), ou placez l'interface derrière votre proxy HTTPS et mettez `HTTPS=oui`.
-- La clé SSH ne permet que de lire la configuration d'Unbound (sans les clés), son état, ses statistiques et son journal, de mettre à jour `root.hints`, de redémarrer Unbound et d'appliquer une modification contrôlée. L'agent refait lui-même le contrôle : il n'accepte que les directives prévues.
+- La clé SSH ne permet que de lire la configuration d'Unbound (sans les clés), son état, ses statistiques et son journal, de mettre à jour `root.hints`, de vider le cache d'Unbound, de le redémarrer et d'appliquer une modification contrôlée. L'agent refait lui-même le contrôle : il n'accepte que les directives prévues.
 - Sur le serveur DHCP, la même clé ne permet que de lire la configuration sans ses mots de passe, les baux et, avec Kea, de modifier les réservations, les réseaux et leurs plages, et de régler le serveur de secours. Elle permet aussi de recharger ou de redémarrer le DHCP. Le secours n'accepte du principal que des réseaux et des réservations : ni module à charger, ni fichier à écrire.
 - Après 8 mots de passe refusés depuis une adresse, il faut attendre 5 minutes. Un navigateur qui a déjà ouvert une session avec ce compte garde ses propres essais : personne ne peut donc vous bloquer en se trompant exprès. Une session dure 7 jours au plus, et 12 heures sans activité ; « Se déconnecter » la ferme vraiment, même si son cookie a été copié.
 - Les paquets Python sont figés avec leur empreinte (`requirements.txt`), et chaque version est comparée à la base des failles connues. `./install.sh` reprend aussi la dernière image Python : relancez-le de temps en temps, même sans nouvelle version.

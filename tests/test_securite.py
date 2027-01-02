@@ -309,6 +309,22 @@ def test_redemarrage_un_par_un(monkeypatch):
     assert r == [{'serveur': 'dns2', 'ok': True, 'message': 'Unbound redémarré'}]
 
 
+def test_vider_le_cache(monkeypatch):
+    c, jeton = ouvrir()
+    vus = []
+
+    def ssh(nom, commande, *a):
+        vus.append((nom, commande))
+        if nom == 'dns1':
+            raise A.Rejet('Commande refusee', 1)
+    monkeypatch.setattr(A, 'ssh', ssh)
+    r = c.post('/api/cache/vider', json={}, headers={'X-Jeton': jeton}).json['resultats']
+    assert vus == [('dns1', 'vider'), ('dns2', 'vider')] and [x['ok'] for x in r] == [False, True]      # les autres sont vides quand meme
+    assert 'agent à mettre à jour' in r[0]['message']
+    assert c.post('/api/cache/vider', json={'nom': 'absent'}, headers={'X-Jeton': jeton}).status_code == 409 and len(vus) == 2
+    assert c.post('/api/cache/vider', json={}).status_code == 403 and len(vus) == 2
+
+
 # ---------- sites demandes ----------
 
 def test_appareils_d_un_site():
